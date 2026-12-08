@@ -1,85 +1,70 @@
-// Keyboard and pointer input. Held keys give a move direction; one-shot presses (start,
-// shoot, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice. A mouse click shoots toward that point.
+// Keyboard + mouse state for the human player. The world only ever sees the
+// plain object from read(): { mx, my, kick, kx, ky }. In Node (headless
+// tests) there is no window, so nothing is attached and read() stays neutral.
+const keys = new Set();
+let mouseX = 0;
+let mouseY = 0;
+let mouseDown = false;
+let attached = false;
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
-export const ACTION_SHOOT = 4;
+const MOVE_KEYS = {
+  KeyW: [0, -1], ArrowUp: [0, -1],
+  KeyS: [0, 1], ArrowDown: [0, 1],
+  KeyA: [-1, 0], ArrowLeft: [-1, 0],
+  KeyD: [1, 0], ArrowRight: [1, 0],
+};
 
-const UP = new Set(['ArrowUp', 'KeyW']);
-const DOWN = new Set(['ArrowDown', 'KeyS']);
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Enter']);
-const SHOOT = new Set(['Space']);
-const PAUSE = new Set(['KeyP', 'Escape']);
+export function attachInput(canvas) {
+  if (typeof window === 'undefined' || attached) return;
+  attached = true;
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') e.preventDefault();
+    keys.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.code));
+  window.addEventListener('blur', () => keys.clear());
+  canvas.addEventListener('mousemove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    mouseX = e.clientX - r.left;
+    mouseY = e.clientY - r.top;
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    mouseDown = true;
+    const r = canvas.getBoundingClientRect();
+    mouseX = e.clientX - r.left;
+    mouseY = e.clientY - r.top;
+  });
+  window.addEventListener('mouseup', () => { mouseDown = false; });
+}
 
-export function createInput(canvas) {
-  const held = { up: false, down: false, left: false, right: false };
-  let actions = 0;
-  // Where the pointer is, in canvas pixels; converted to logical pitch points by the loop.
-  let pointer = null;
-  let pointerShoot = null;
+// toField converts a canvas pixel to a field coordinate using the current view.
+export function read(toField) {
+  let mx = 0;
+  let my = 0;
+  for (const code of keys) {
+    const dir = MOVE_KEYS[code];
+    if (dir) { mx += dir[0]; my += dir[1]; }
+  }
+  const kickKey = keys.has('Space');
+  let kx;
+  let ky;
+  if (mouseDown && toField) {
+    const p = toField(mouseX, mouseY);
+    kx = p.x;
+    ky = p.y;
+  }
+  return { mx, my, kick: kickKey || mouseDown, kx, ky };
+}
 
-  window.addEventListener('keydown', (event) => {
-    if (UP.has(event.code)) held.up = true;
-    else if (DOWN.has(event.code)) held.down = true;
-    else if (LEFT.has(event.code)) held.left = true;
-    else if (RIGHT.has(event.code)) held.right = true;
-    else if (SHOOT.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_SHOOT;
-    } else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (UP.has(event.code)) held.up = false;
-    else if (DOWN.has(event.code)) held.down = false;
-    else if (LEFT.has(event.code)) held.left = false;
-    else if (RIGHT.has(event.code)) held.right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    held.up = held.down = held.left = held.right = false;
-  });
-  canvas.addEventListener('pointerdown', (event) => {
-    const rect = canvas.getBoundingClientRect();
-    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    pointerShoot = pointer;
-    actions |= ACTION_CONFIRM;
-  });
-  canvas.addEventListener('pointermove', (event) => {
-    const rect = canvas.getBoundingClientRect();
-    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  });
+export function pressed(code) {
+  return keys.has(code);
+}
 
-  return {
-    /** Normalised move vector from the held keys. */
-    move() {
-      const x = (held.right ? 1 : 0) - (held.left ? 1 : 0);
-      const y = (held.down ? 1 : 0) - (held.up ? 1 : 0);
-      if (x === 0 && y === 0) return { x: 0, y: 0 };
-      const len = Math.hypot(x, y);
-      return { x: x / len, y: y / len };
-    },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
-    },
-    /** The last pointer position in canvas pixels, or null. */
-    pointer() {
-      return pointer;
-    },
-    /** The point of the last click-shoot, taken once, in canvas pixels. */
-    takePointerShoot() {
-      const taken = pointerShoot;
-      pointerShoot = null;
-      return taken;
-    },
-  };
+export function consume(code) {
+  keys.delete(code);
+}
+
+export function clearKeys() {
+  keys.clear();
+  mouseDown = false;
 }

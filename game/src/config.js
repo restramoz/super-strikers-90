@@ -1,56 +1,59 @@
-// Every tuning number and colour in one place. The playfield is a fixed 960x640 logical
-// area; the renderer scales it to the window, so no rule below depends on the screen size.
-// Top 48 px are the scoreboard bar; the pitch runs below it.
+// All tuning numbers for Super Strikers 90 in one place. Pure data, no logic.
+// The field is 960x640 logical units; the renderer scales it to the window.
+export const CFG = {
+  FIELD_W: 960,
+  FIELD_H: 640,
+  GOAL_TOP: 240,
+  GOAL_BOTTOM: 400,
+  GOAL_DEPTH: 30,
+  MATCH_SECONDS: 90,
 
-export const FIELD = { width: 960, height: 640, bar: 48 };
+  PLAYER_R: 14,
+  BALL_R: 9,
+  PLAYER_SPEED: 238,
+  AI_SPEED: 242,
+  GK_SPEED: 252,
+  KICK_SPEED: 560,
+  KICK_RANGE: 30,
+  KICK_COOLDOWN: 0.35,
+  AI_KICK_COOLDOWN: 1.1, // AI shoots less often than a human can
+  BALL_FRICTION: 1.05, // exponential damping per second
+  WALL_BOUNCE: 0.62,
+  MAX_BALL_SPEED: 720,
 
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
-export const STEP = 1 / 60;
+  GOAL_BANNER_SECONDS: 1.8,
+  KICKOFF_SECONDS: 0.9,
 
-/** A 90-second match: short enough to finish, long enough for a comeback. */
-export const MATCH_SECONDS = 90;
-
-export const BALL = { radius: 8, friction: 1.1, maxSpeed: 720, kickSpeed: 500 };
-
-export const PLAYER = {
-  radius: 13,
-  speed: 245,
-  aiSpeed: 228,
-  gkSpeed: 240,
-  /** Seconds a player must wait between kicks, so holding Space is not a machine gun. */
-  kickCooldown: 0.35,
+  COLORS: {
+    pitchA: '#3aa655',
+    pitchB: '#32984d',
+    line: 'rgba(255,255,255,0.9)',
+    azure: '#2f7bff',
+    azureDark: '#1c56c4',
+    crimson: '#ff4d4d',
+    crimsonDark: '#c42f2f',
+    ball: '#ffffff',
+    scoreBar: '#101d33',
+  },
 };
 
-/** Goal mouth, centred on the pitch; the goal line sits GOAL.line in from each end. */
-export const GOAL = { line: 26, depth: 22, halfMouth: 75 };
-
-/** Kick-off formation spots, Blue (left, attacks right) and Red mirrored. */
-export const SPOTS = {
-  blue: [
-    [62, 344], [225, 225], [225, 463], [385, 285], [385, 403],
-  ],
-  red: [
-    [898, 344], [735, 225], [735, 463], [575, 285], [575, 403],
-  ],
+// Kickoff / formation spots. Blue defends the left goal (x=0) and attacks
+// right; red is the mirror image. [x, y] per role, in field units.
+export const FORMATION = {
+  azure: {
+    GK: [46, 320],
+    DF1: [250, 195],
+    DF2: [250, 445],
+    FW1: [450, 320],
+    FW2: [470, 430],
+  },
+  crimson: {
+    GK: [914, 320],
+    DF1: [710, 195],
+    DF2: [710, 445],
+    FW1: [560, 320],
+    FW2: [490, 210],
+  },
 };
 
-export const PALETTE = {
-  bar: '#0d1f14',
-  pitchA: '#2f9e44',
-  pitchB: '#2b8f3e',
-  line: '#eef7ee',
-  stand: '#14291b',
-  azure: '#2f7fe0',
-  azureDark: '#1d5cb3',
-  crimson: '#e04b3a',
-  crimsonDark: '#b33226',
-  ball: '#f8faf8',
-  text: '#eef1f5',
-  muted: '#aeb8ae',
-  gold: '#f2c94c',
-};
-
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the most Blue goals in one match is kept between visits (this browser only). */
-export const BEST_KEY = 'super-strikers-90.best';
+export const ROLES = ['GK', 'DF1', 'DF2', 'FW1', 'FW2'];

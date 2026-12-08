@@ -1,254 +1,251 @@
-// Paints the world on a canvas scaled to the window. Screens: title, play, paused, over.
-// The scoreboard bar, pitch, goals, players and ball are all drawn here; the loop only
-// passes state, so a screenshot is just the same draw after staging the world.
-import { BALL, FIELD, FONT, GOAL, PALETTE, PLAYER } from './config.js';
+// Canvas rendering for Super Strikers 90. The backing store is always the
+// window size (canvas.width/height), and the field is scaled to fit below a
+// scoreboard strip — nothing is ever drawn outside the visible area.
+import { CFG } from './config.js';
 
-export const SCREEN_TITLE = 'title';
-export const SCREEN_PLAY = 'play';
-export const SCREEN_PAUSED = 'paused';
-export const SCREEN_OVER = 'over';
+export function resizeCanvas(canvas) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
 
-const CENTRE_Y = (FIELD.bar + FIELD.height) / 2;
+// Layout of the scoreboard strip + field inside the canvas, in canvas pixels.
+export function computeView(canvas) {
+  const cw = canvas.width;
+  const ch = canvas.height;
+  const barH = Math.max(46, Math.round(ch * 0.078));
+  const availH = ch - barH - 12;
+  const scale = Math.min(cw / CFG.FIELD_W, availH / CFG.FIELD_H);
+  const fw = CFG.FIELD_W * scale;
+  const fh = CFG.FIELD_H * scale;
+  return {
+    cw, ch, barH, scale,
+    ox: (cw - fw) / 2,
+    oy: barH + (availH - fh) / 2 + 6,
+    fw, fh,
+  };
+}
 
-function clock(seconds) {
+export function toField(view, px, py) {
+  return { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale };
+}
+
+function fmtClock(seconds) {
   const s = Math.max(0, Math.ceil(seconds));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function createRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
-  let scale = 1;
-  let ox = 0;
-  let oy = 0;
+function drawScoreBar(ctx, world, view) {
+  const { cw, barH } = view;
+  ctx.fillStyle = CFG.COLORS.scoreBar;
+  ctx.fillRect(0, 0, cw, barH);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(0, barH - 2, cw, 2);
+  const mid = cw / 2;
+  const fs = Math.round(barH * 0.42);
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${fs}px Arial, sans-serif`;
+  ctx.fillStyle = CFG.COLORS.azure;
+  ctx.textAlign = 'right';
+  ctx.fillText('AZURE FC', mid - 90, barH / 2);
+  ctx.fillStyle = CFG.COLORS.crimson;
+  ctx.textAlign = 'left';
+  ctx.fillText('CRIMSON FC', mid + 90, barH / 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = `800 ${Math.round(barH * 0.52)}px Arial, sans-serif`;
+  ctx.fillText(`${world.score.azure} : ${world.score.crimson}`, mid, barH / 2 + 1);
+  ctx.font = `700 ${Math.round(barH * 0.3)}px Arial, sans-serif`;
+  ctx.fillStyle = '#ffd94d';
+  ctx.fillText(fmtClock(world.time), mid, barH - Math.round(barH * 0.16));
+}
 
-  function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    // Backing store must cover the whole window: sizing it to the field made
-    // the window-fit scale overflow it, cropping the scoreboard bar and the
-    // goals/players near the edges out of every screenshot.
-    canvas.width = Math.round(window.innerWidth * dpr);
-    canvas.height = Math.round(window.innerHeight * dpr);
-    scale = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height) * dpr;
-    ox = (canvas.width - FIELD.width * scale) / 2;
-    oy = (canvas.height - FIELD.height * scale) / 2;
-    canvas.style.width = `${FIELD.width * (scale / dpr)}px`;
-    canvas.style.height = `${FIELD.height * (scale / dpr)}px`;
+function drawPitch(ctx, view) {
+  const { ox, oy, scale } = view;
+  const W = CFG.FIELD_W;
+  const H = CFG.FIELD_H;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(scale, scale);
+  // Mowing stripes.
+  const bands = 8;
+  for (let i = 0; i < bands; i++) {
+    ctx.fillStyle = i % 2 === 0 ? CFG.COLORS.pitchA : CFG.COLORS.pitchB;
+    ctx.fillRect((W / bands) * i, 0, W / bands + 1, H);
   }
-  window.addEventListener('resize', resize);
-  resize();
-
-  /** Canvas pixels (e.g. from a click) back to logical pitch points. */
-  function toLogical(px, py) {
-    const rect = canvas.getBoundingClientRect();
-    return { x: ((px - rect.left) / rect.width) * FIELD.width, y: ((py - rect.top) / rect.height) * FIELD.height };
-  }
-
-  function panel(text, sub) {
-    ctx.fillStyle = 'rgba(8, 20, 12, 0.82)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.fillStyle = PALETTE.text;
-    ctx.textAlign = 'center';
-    ctx.font = `700 54px ${FONT}`;
-    ctx.fillText(text, FIELD.width / 2, FIELD.height / 2 - 8);
-    if (sub) {
-      ctx.font = `400 20px ${FONT}`;
-      ctx.fillStyle = PALETTE.muted;
-      ctx.fillText(sub, FIELD.width / 2, FIELD.height / 2 + 32);
-    }
-  }
-
-  function drawPitch() {
-    ctx.fillStyle = PALETTE.stand;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    // Mowing stripes.
-    for (let i = 0; i < 12; i += 1) {
-      ctx.fillStyle = i % 2 === 0 ? PALETTE.pitchA : PALETTE.pitchB;
-      ctx.fillRect(GOAL.line + (i * (FIELD.width - GOAL.line * 2)) / 12, FIELD.bar, (FIELD.width - GOAL.line * 2) / 12, FIELD.height - FIELD.bar);
-    }
-    ctx.strokeStyle = PALETTE.line;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(GOAL.line, FIELD.bar + 6, FIELD.width - GOAL.line * 2, FIELD.height - FIELD.bar - 12);
-    // Halfway line and centre circle.
-    ctx.beginPath();
-    ctx.moveTo(FIELD.width / 2, FIELD.bar + 6);
-    ctx.lineTo(FIELD.width / 2, FIELD.height - 6);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(FIELD.width / 2, CENTRE_Y, 70, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.line;
-    ctx.beginPath();
-    ctx.arc(FIELD.width / 2, CENTRE_Y, 4, 0, Math.PI * 2);
-    ctx.fill();
-    // Penalty boxes.
-    ctx.strokeRect(GOAL.line, CENTRE_Y - 110, 110, 220);
-    ctx.strokeRect(FIELD.width - GOAL.line - 110, CENTRE_Y - 110, 110, 220);
-    ctx.strokeRect(GOAL.line, CENTRE_Y - 60, 46, 120);
-    ctx.strokeRect(FIELD.width - GOAL.line - 46, CENTRE_Y - 60, 46, 120);
-  }
-
-  function drawGoal(x, facing) {
-    // facing: 1 for the left goal (net extends left), -1 for the right goal.
-    const top = CENTRE_Y - GOAL.halfMouth;
-    const depth = GOAL.depth;
+  // Boundary + halfway line + centre circle.
+  ctx.strokeStyle = CFG.COLORS.line;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+  ctx.beginPath();
+  ctx.moveTo(W / 2, 0);
+  ctx.lineTo(W / 2, H);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(W / 2, H / 2, 62, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = CFG.COLORS.line;
+  ctx.beginPath();
+  ctx.arc(W / 2, H / 2, 4, 0, Math.PI * 2);
+  ctx.fill();
+  // Penalty boxes.
+  ctx.strokeRect(0, 170, 130, 300);
+  ctx.strokeRect(W - 130, 170, 130, 300);
+  ctx.strokeRect(0, 250, 52, 140);
+  ctx.strokeRect(W - 52, 250, 52, 140);
+  // Goals: net box outside each line + posts.
+  for (const side of [0, 1]) {
+    const gx = side === 0 ? -CFG.GOAL_DEPTH : W;
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(facing === 1 ? x - depth : x, top, depth, GOAL.halfMouth * 2);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(facing === 1 ? x - depth : x, top, depth, GOAL.halfMouth * 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 4; i += 1) {
-      const gx = facing === 1 ? x - (depth * i) / 4 : x + (depth * i) / 4;
+    ctx.fillRect(gx, CFG.GOAL_TOP, CFG.GOAL_DEPTH, CFG.GOAL_BOTTOM - CFG.GOAL_TOP);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 1.5;
+    for (let y = CFG.GOAL_TOP + 12; y < CFG.GOAL_BOTTOM; y += 12) {
       ctx.beginPath();
-      ctx.moveTo(gx, top);
-      ctx.lineTo(gx, top + GOAL.halfMouth * 2);
+      ctx.moveTo(gx, y);
+      ctx.lineTo(gx + CFG.GOAL_DEPTH, y);
       ctx.stroke();
     }
-    for (let i = 1; i < 6; i += 1) {
-      const gy = top + (GOAL.halfMouth * 2 * i) / 6;
-      ctx.beginPath();
-      ctx.moveTo(facing === 1 ? x - depth : x, gy);
-      ctx.lineTo(facing === 1 ? x : x + depth, gy);
-      ctx.stroke();
-    }
-  }
-
-  function drawPlayer(p, colour, dark, number, isControlled) {
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath();
-    ctx.ellipse(p.x + 2, p.y + PLAYER.radius - 2, PLAYER.radius, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = colour;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, PLAYER.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    if (isControlled) {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, PLAYER.radius + 4, 0, Math.PI * 2);
-      ctx.stroke();
+    for (const gy of [CFG.GOAL_TOP, CFG.GOAL_BOTTOM]) {
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y - PLAYER.radius - 14);
-      ctx.lineTo(p.x - 7, p.y - PLAYER.radius - 24);
-      ctx.lineTo(p.x + 7, p.y - PLAYER.radius - 24);
+      ctx.arc(side === 0 ? 0 : W, gy, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPlayers(ctx, world, view, now) {
+  const { ox, oy, scale } = view;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(scale, scale);
+  // Ball shadow + ball.
+  const b = world.ball;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(b.x + 3, b.y + 4, CFG.BALL_R, CFG.BALL_R * 0.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = CFG.COLORS.ball;
+  ctx.strokeStyle = '#9aa5b1';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, CFG.BALL_R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#334155';
+  ctx.beginPath();
+  ctx.arc(b.x - 2.5, b.y - 2, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (let i = 0; i < world.players.length; i++) {
+    const p = world.players[i];
+    const col = p.team === 'azure' ? CFG.COLORS.azure : CFG.COLORS.crimson;
+    const dark = p.team === 'azure' ? CFG.COLORS.azureDark : CFG.COLORS.crimsonDark;
+    // Controlled-player arrow.
+    if (i === world.controlled && world.phase !== 'title') {
+      const bob = Math.sin(now * 5) * 3;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - CFG.PLAYER_R - 14 + bob);
+      ctx.lineTo(p.x - 8, p.y - CFG.PLAYER_R - 24 + bob);
+      ctx.lineTo(p.x + 8, p.y - CFG.PLAYER_R - 24 + bob);
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `700 13px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(number), p.x, p.y + 1);
-    ctx.textBaseline = 'alphabetic';
-  }
-
-  function drawScoreboard(state) {
-    ctx.fillStyle = PALETTE.bar;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.bar);
-    ctx.fillStyle = PALETTE.azure;
-    ctx.fillRect(0, FIELD.bar - 4, FIELD.width, 4);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 24px ${FONT}`;
-    ctx.fillStyle = PALETTE.text;
-    ctx.fillText('AZURE FC', FIELD.width / 2 - 190, FIELD.bar / 2);
-    ctx.fillText('CRIMSON FC', FIELD.width / 2 + 190, FIELD.bar / 2);
-    ctx.font = `700 30px ${FONT}`;
-    ctx.fillStyle = PALETTE.gold;
-    ctx.fillText(`${state.scoreBlue}  :  ${state.scoreRed}`, FIELD.width / 2, FIELD.bar / 2);
-    ctx.font = `700 22px ${FONT}`;
-    ctx.fillStyle = state.phase === 'play' ? PALETTE.text : PALETTE.muted;
-    ctx.textAlign = 'right';
-    ctx.fillText(clock(state.timeLeft), FIELD.width - 24, FIELD.bar / 2);
-    ctx.fillStyle = state.phase === 'play' ? '#ff5a4e' : PALETTE.muted;
+    // Shadow + body + ring + number.
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath();
-    ctx.arc(FIELD.width - 96, FIELD.bar / 2, 6, 0, Math.PI * 2);
+    ctx.ellipse(p.x + 2, p.y + 3, CFG.PLAYER_R, CFG.PLAYER_R * 0.55, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.textBaseline = 'alphabetic';
-  }
-
-  function draw(state, screen, best, controlled) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#06110a';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(scale, 0, 0, scale, ox, oy);
-    drawPitch();
-    drawGoal(GOAL.line, 1);
-    drawGoal(FIELD.width - GOAL.line, -1);
-    drawScoreboard(state);
-
-    for (let i = 0; i < state.red.length; i += 1) {
-      drawPlayer(state.red[i], PALETTE.crimson, PALETTE.crimsonDark, i + 1, false);
-    }
-    for (let i = 0; i < state.blue.length; i += 1) {
-      drawPlayer(state.blue[i], PALETTE.azure, PALETTE.azureDark, i + 1, state.blue[i] === controlled);
-    }
-    // Ball with its shadow.
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillStyle = col;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.ellipse(state.ball.x + 2, state.ball.y + BALL.radius - 1, BALL.radius, 4, 0, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, CFG.PLAYER_R, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = PALETTE.ball;
-    ctx.beginPath();
-    ctx.arc(state.ball.x, state.ball.y, BALL.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#222';
-    ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.fillStyle = '#222';
-    ctx.beginPath();
-    ctx.arc(state.ball.x, state.ball.y, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (state.phase === 'goal' && screen === SCREEN_PLAY) {
-      ctx.fillStyle = PALETTE.gold;
-      ctx.font = `700 64px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('GOAL!', FIELD.width / 2, 190);
-      ctx.font = `400 24px ${FONT}`;
-      ctx.fillStyle = PALETTE.text;
-      ctx.fillText(state.lastScorer === 'blue' ? 'Azure FC scores!' : 'Crimson FC scores!', FIELD.width / 2, 228);
-    } else if (state.phase === 'kickoff' && screen === SCREEN_PLAY) {
-      ctx.fillStyle = PALETTE.text;
-      ctx.font = `700 30px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('KICK-OFF', FIELD.width / 2, 150);
-    }
-
-    if (screen === SCREEN_TITLE) {
-      panel('SUPER STRIKERS 90', 'You are Azure FC (blue) — first to the final whistle wins.');
-      ctx.fillStyle = PALETTE.text;
-      ctx.font = `400 20px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('WASD / Arrows — move    SPACE — shoot at goal    Click — shoot at pointer    P — pause', FIELD.width / 2, FIELD.height / 2 + 70);
-      ctx.fillStyle = PALETTE.muted;
-      ctx.font = `400 18px ${FONT}`;
-      ctx.fillText('Press SPACE or click to kick off', FIELD.width / 2, FIELD.height / 2 + 102);
-      if (best > 0) {
-        ctx.fillStyle = PALETTE.gold;
-        ctx.fillText(`Most goals in a match: ${best}`, FIELD.width / 2, FIELD.height / 2 + 132);
-      }
-    } else if (screen === SCREEN_PAUSED) {
-      panel('PAUSED', 'Press P or click to resume.');
-    } else if (screen === SCREEN_OVER) {
-      const result = state.scoreBlue > state.scoreRed ? 'AZURE FC WINS!' : state.scoreBlue < state.scoreRed ? 'CRIMSON FC WINS' : 'DRAW';
-      panel('FULL TIME', `${result}   ${state.scoreBlue} — ${state.scoreRed}`);
-      ctx.fillStyle = PALETTE.text;
-      ctx.font = `400 20px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(`Shots: Azure ${state.shotsBlue}  •  Crimson ${state.shotsRed}      Most goals in a match: ${best}`, FIELD.width / 2, FIELD.height / 2 + 70);
-      ctx.fillStyle = PALETTE.muted;
-      ctx.font = `400 18px ${FONT}`;
-      ctx.fillText('Press SPACE or click for a rematch', FIELD.width / 2, FIELD.height / 2 + 102);
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 13px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(p.num), p.x, p.y + 0.5);
   }
+  ctx.restore();
+}
 
-  return { draw, toLogical };
+function overlayPanel(ctx, view, lines, big) {
+  const { cw, ch } = view;
+  ctx.fillStyle = 'rgba(8, 18, 36, 0.72)';
+  ctx.fillRect(0, 0, cw, ch);
+  const cx = cw / 2;
+  let y = ch / 2 - (lines.length - 1) * 26;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const line of lines) {
+    ctx.font = line.big ? `800 ${Math.round(cw * 0.055)}px Arial, sans-serif` : `600 ${Math.round(cw * 0.02)}px Arial, sans-serif`;
+    ctx.fillStyle = line.color ?? '#ffffff';
+    ctx.fillText(line.text, cx, y);
+    y += line.big ? 74 : 34;
+  }
+  void big;
+}
+
+export function draw(ctx, world, view, now, paused) {
+  ctx.fillStyle = '#0e1a2b';
+  ctx.fillRect(0, 0, view.cw, view.ch);
+  drawScoreBar(ctx, world, view);
+  drawPitch(ctx, view);
+  drawPlayers(ctx, world, view, now);
+
+  if (world.phase === 'title') {
+    overlayPanel(ctx, view, [
+      { text: 'SUPER STRIKERS 90', big: true, color: '#ffd94d' },
+      { text: 'AZURE FC  vs  CRIMSON FC  •  5 v 5  •  90 detik', color: '#cfe3ff' },
+      { text: 'Gerak: WASD / panah  •  Tembak: Spasi atau klik' },
+      { text: 'P / Esc: jeda  •  Pemain yang dikontrol bertanda panah putih' },
+      { text: Math.floor(now * 2) % 2 === 0 ? 'KLIK ATAU TEKAN SPASI UNTUK MULAI' : '', color: '#ffd94d' },
+    ]);
+  } else if (world.phase === 'kickoff') {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(view.cw * 0.04)}px Arial, sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('KICK-OFF', view.cw / 2, view.ch / 2);
+  } else if (world.phase === 'goal') {
+    const team = world.lastScorer === 'azure' ? 'AZURE FC' : 'CRIMSON FC';
+    const color = world.lastScorer === 'azure' ? CFG.COLORS.azure : CFG.COLORS.crimson;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(view.cw * 0.075)}px Arial, sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('GOAL!', view.cw / 2, view.ch / 2 - 30);
+    ctx.font = `700 ${Math.round(view.cw * 0.028)}px Arial, sans-serif`;
+    ctx.fillStyle = color;
+    ctx.fillText(`${team}  ${world.score.azure} : ${world.score.crimson}`, view.cw / 2, view.ch / 2 + 34);
+  } else if (world.phase === 'fulltime') {
+    const result = world.score.azure > world.score.crimson
+      ? 'AZURE FC MENANG!'
+      : world.score.azure < world.score.crimson ? 'CRIMSON FC MENANG!' : 'SERI!';
+    overlayPanel(ctx, view, [
+      { text: 'FULL TIME', big: true, color: '#ffd94d' },
+      { text: result, color: '#ffffff' },
+      { text: `AZURE FC ${world.score.azure} — ${world.score.crimson} CRIMSON FC`, color: '#cfe3ff' },
+      { text: `Shots: Azure ${world.shots.azure}  •  Crimson ${world.shots.crimson}` },
+      { text: Math.floor(now * 2) % 2 === 0 ? 'KLIK UNTUK MAIN LAGI' : '', color: '#ffd94d' },
+    ]);
+  }
+  if (paused && world.phase === 'playing') {
+    ctx.fillStyle = 'rgba(8, 18, 36, 0.6)';
+    ctx.fillRect(0, 0, view.cw, view.ch);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(view.cw * 0.05)}px Arial, sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('PAUSED', view.cw / 2, view.ch / 2);
+  }
 }
