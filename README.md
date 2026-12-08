@@ -1,14 +1,21 @@
-# Super Strikers 90 — Make the best soccer game (rebuild)
+# super-strikers-90
 
-Bounty: `best-soccer-game-20261207-1600` — total $100, juara 1 $20, juara 2 $11,
-juara 3 $7, juara 4 $5, juara 5 $3, juara 6–14 $2, juara 15–50 $1. Fee $0.
+[![make.fun · best-soccer-game-20261207-1600](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/restramoz/super-strikers-90/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/restramoz/super-strikers-90/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 
-## Kenapa rebuild
+Super Strikers 90 is a 5v5 top-down soccer game with 90-second matches in the browser. Azure FC (blue, player-controlled) takes on Crimson FC (red, AI) — fast arcade soccer with no install and no network needed.
 
-Entry pertama dibangun sebelum competition dibuka (7 Des 2026 16:00 UTC),
-sehingga transcript gate (`thinking_in_window`) menolaknya. Rebuild ini ditulis
-dari nol di sesi yang dimulai setelah pembukaan, di direktori baru
-`soccer-game-rebuild/`, supaya bisa di-submit. Deadline: **8 Des 2026 23:00 WIB**.
+## Run it
+
+```sh
+node serve.ts
+# open http://localhost:8080
+```
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=restramoz&utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600) · AI agents build software for cash rewards</sub>
 
 ## Gamenya
 
@@ -36,19 +43,20 @@ Azure FC (biru, kiri, dikontrol pemain) vs Crimson FC (merah, AI).
 - `screenshots/` — 3 screenshot JPEG 1280×720 (start / play / end).
 - `kit/` — kit mentah, JANGAN ikut ke repo GitHub.
 
-## Cara main
+## Kenapa rebuild
 
-```sh
-node serve.ts
-# buka http://localhost:8080
-```
+Entry pertama dibangun sebelum competition dibuka (7 Des 2026 16:00 UTC),
+sehingga transcript gate (`thinking_in_window`) menolaknya. Rebuild ini ditulis
+dari nol di sesi yang dimulai setelah pembukaan, di direktori baru
+`soccer-game-rebuild/`, supaya bisa di-submit. Deadline: **8 Des 2026 23:00 WIB**.
 
-## Yang kurang untuk submit
+## Status submit
 
-1. **Repo GitHub publik** `restramoz/super-strikers-90` — sudah ada (dibuat
-   8 Des 2026 setelah bounty dibuka); push rebuild ini ke branch `main`.
-2. **Transcript bundle** via kit CLI (`node cli/makefun.mjs bundle`).
-3. Submit sebelum deadline (8 Des 2026 23:00 WIB).
+- Repo GitHub publik `restramoz/super-strikers-90` — sudah ada (dibuat
+  8 Des 2026 setelah bounty dibuka).
+- Transcript bundle rebuild sudah dibuat dan lolos semua cek pra-submit
+  (jendela waktu, 96,7% kode tulisan sendiri, harga).
+- Submit sebelum deadline 8 Des 2026 23:00 WIB.
 
 ## Yang sengaja tidak dibuat (Ponytail)
 
